@@ -255,20 +255,9 @@ def _saison_from_args():
 def results_saisons():
     """Indicateurs par saison : montant indemnisé, nombre de déclarations et de
     dossiers, surfaces détruite et ressemée (ha).
-    `uniquement_oeasc=false` : toutes les unités de gestion, OEASC ou non.
     Filtres optionnels (listes séparées par des virgules) : `communes` (ids de communes),
     `types_culture` (ids), `especes` (ids). Paramètre absent = pas de filtre."""
-    uniquement_oeasc = _uniquement_oeasc_from_args()
-    return jsonify(
-        {
-            "zone": ZONE,
-            "uniquement_oeasc": uniquement_oeasc,
-            "items": get_bilan_saisons(
-                uniquement_oeasc,
-                **_filtres_from_args(),
-            ),
-        }
-    )
+    return jsonify({"zone": ZONE, "items": get_bilan_saisons(**_filtres_from_args())})
 
 
 @bp.route("results/filtres", methods=["GET"])
@@ -282,21 +271,16 @@ def results_filtres():
 def results_cultures():
     """Indicateurs par culture (avec son type de culture) pour la saison `id_saison`.
     Avec `toutes_saisons=true`, les indicateurs sont cumulés sur toutes les saisons.
-    `uniquement_oeasc=false` : toutes les unités de gestion, OEASC ou non.
     Filtres optionnels : `communes`, `types_culture`, `especes` (comme `results/saisons`).
     """
-    uniquement_oeasc = _uniquement_oeasc_from_args()
     if request.args.get("toutes_saisons", "").lower() in ("true", "1"):
         return jsonify(
             {
                 "zone": ZONE,
-                "uniquement_oeasc": uniquement_oeasc,
                 "id_saison": None,
                 "nom_saison": None,
                 "toutes_saisons": True,
-                "items": get_bilan_cultures(
-                    uniquement_oeasc=uniquement_oeasc, **_filtres_from_args()
-                ),
+                "items": get_bilan_cultures(**_filtres_from_args()),
             }
         )
     saison, erreur = _saison_from_args()
@@ -305,12 +289,9 @@ def results_cultures():
     return jsonify(
         {
             "zone": ZONE,
-            "uniquement_oeasc": uniquement_oeasc,
             "id_saison": saison.id_saison,
             "nom_saison": saison.nom_saison,
-            "items": get_bilan_cultures(
-                saison.id_saison, uniquement_oeasc, **_filtres_from_args()
-            ),
+            "items": get_bilan_cultures(saison.id_saison, **_filtres_from_args()),
         }
     )
 
@@ -329,16 +310,11 @@ def results_communes():
     """GeoJSON des communes de la zone OEASC avec les indicateurs de la saison
     `id_saison` (surface détruite, montant indemnisé, nombre de dossiers).
     Avec `toutes_saisons=true`, les indicateurs sont cumulés sur toutes les saisons.
-    `uniquement_oeasc=false` : toutes les unités de gestion, OEASC ou non.
     Filtres optionnels : `types_culture`, `especes` (ids séparés par des virgules)."""
-    uniquement_oeasc = _uniquement_oeasc_from_args()
     if request.args.get("toutes_saisons", "").lower() in ("true", "1"):
-        geojson = get_bilan_communes_geojson(
-            uniquement_oeasc=uniquement_oeasc, **_filtres_carte_from_args()
-        )
+        geojson = get_bilan_communes_geojson(**_filtres_carte_from_args())
         geojson.update(
             zone=ZONE,
-            uniquement_oeasc=uniquement_oeasc,
             id_saison=None,
             nom_saison=None,
             toutes_saisons=True,
@@ -348,11 +324,10 @@ def results_communes():
     if erreur:
         return erreur
     geojson = get_bilan_communes_geojson(
-        saison.id_saison, uniquement_oeasc, **_filtres_carte_from_args()
+        saison.id_saison, **_filtres_carte_from_args()
     )
     geojson.update(
         zone=ZONE,
-        uniquement_oeasc=uniquement_oeasc,
         id_saison=saison.id_saison,
         nom_saison=saison.nom_saison,
     )

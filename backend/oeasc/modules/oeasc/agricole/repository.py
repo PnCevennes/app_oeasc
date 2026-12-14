@@ -2,8 +2,7 @@
 Requêtes d'agrégation des dégâts agricoles (restitution : graphiques et carte).
 
 Toutes les données concernent la zone OEASC (communes de `ref_geo.communes_aoa`).
-Avec `uniquement_oeasc` (vrai par défaut), seules les déclarations dont l'unité de
-gestion agricole est dans l'OEASC (`t_ug_agricole.in_oeasc`) sont comptées.
+Le périmètre se restreint par le filtre sur les communes.
 """
 
 import json
@@ -14,7 +13,6 @@ from .models import (
     TSaisonAgricole,
     TCulture,
     TTypeCulture,
-    TUgAgricole,
     TDeclarationAgricole,
 )
 
@@ -47,16 +45,6 @@ def _surface_ha(colonne):
             )
         ),
         0,
-    )
-
-
-def _filtre_oeasc(uniquement_oeasc):
-    """Condition sur les déclarations : unité de gestion agricole dans l'OEASC
-    (les déclarations sans unité de gestion sont alors exclues)."""
-    if not uniquement_oeasc:
-        return true()
-    return TDeclarationAgricole.id_ug_agricole.in_(
-        select(TUgAgricole.id_ug_agricole).where(TUgAgricole.in_oeasc.is_(True))
     )
 
 
@@ -116,9 +104,7 @@ def get_saison(id_saison):
     return DB.session.get(TSaisonAgricole, id_saison)
 
 
-def get_bilan_saisons(
-    uniquement_oeasc=True, communes=None, types_culture=None, especes=None
-):
+def get_bilan_saisons(communes=None, types_culture=None, especes=None):
     """Indicateurs par saison, de la plus ancienne à la plus récente.
     Toutes les saisons sont renvoyées, à 0 si aucune déclaration ne passe le filtre
     (la liste sert aussi aux sélecteurs de saison de la page).
@@ -141,7 +127,6 @@ def get_bilan_saisons(
             D,
             and_(
                 D.id_saison == TSaisonAgricole.id_saison,
-                _filtre_oeasc(uniquement_oeasc),
                 _filtre_declarations(communes, types_culture, especes),
             ),
         )
@@ -167,7 +152,6 @@ def get_bilan_saisons(
 
 def get_bilan_cultures(
     id_saison=None,
-    uniquement_oeasc=True,
     communes=None,
     types_culture=None,
     especes=None,
@@ -190,7 +174,6 @@ def get_bilan_cultures(
         .outerjoin(
             TTypeCulture, TTypeCulture.id_type_culture == TCulture.id_type_culture
         )
-        .where(_filtre_oeasc(uniquement_oeasc))
         .where(_filtre_declarations(communes, types_culture, especes))
         .group_by(nom_culture, nom_type_culture)
         .order_by(func.count(D.id_declaration).desc(), nom_culture)
@@ -254,9 +237,7 @@ def get_contours_ug_geojson(uniquement_oeasc=True):
     }
 
 
-def get_bilan_communes_geojson(
-    id_saison=None, uniquement_oeasc=True, types_culture=None, especes=None
-):
+def get_bilan_communes_geojson(id_saison=None, types_culture=None, especes=None):
     """FeatureCollection des communes de la zone OEASC avec, pour la saison :
     surface détruite (ha), montant total indemnisé et nombre de dossiers.
     Sans `id_saison`, les indicateurs sont cumulés sur toutes les saisons.
@@ -300,14 +281,6 @@ def get_bilan_communes_geojson(
                 FROM oeasc_agricole.t_declaration_agricole
                 WHERE (CAST(:id_saison AS integer) IS NULL OR id_saison = :id_saison)
                   AND (
-                    NOT :uniquement_oeasc
-                    OR id_ug_agricole IN (
-                        SELECT id_ug_agricole
-                        FROM oeasc_agricole.t_ug_agricole
-                        WHERE in_oeasc
-                    )
-                  )
-                  AND (
                     CAST(:types_culture AS integer[]) IS NULL
                     OR id_culture IN (
                         SELECT id_culture
@@ -325,7 +298,6 @@ def get_bilan_communes_geojson(
             """),
         {
             "id_saison": id_saison,
-            "uniquement_oeasc": bool(uniquement_oeasc),
             "types_culture": types_culture,
             "especes": especes,
             "tolerance": TOLERANCE_SIMPLIFICATION,

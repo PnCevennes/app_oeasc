@@ -2,8 +2,6 @@
   Page publique « Dégâts agricoles » (menu Résultats des suivis) : graphiques par
   saison, répartition par type de culture (ou par culture) et carte des communes.
   Données : indemnisations de dégâts agricoles, zone OEASC (schéma oeasc_agricole).
-  Chaque section a sa case « Uniquement l'OEASC » (cochée par défaut) : ne compter que
-  les déclarations dont l'unité de gestion agricole est dans l'OEASC.
 -->
 <template>
   <div class="page-degats-agricoles">
@@ -30,13 +28,6 @@
 
     <div v-else>
       <h2>Évolution par saison</h2>
-
-      <v-checkbox
-        v-model="oeascSaisons"
-        :label="LIBELLE_OEASC"
-        density="compact"
-        hide-details
-      ></v-checkbox>
 
       <filtres-graphiques
         v-if="optionsFiltres"
@@ -95,7 +86,7 @@
       <p class="note">
         Les surfaces ne comptent que les déclarations exprimées en hectares : celles évaluées en
         nombre de plants ou en kilogrammes (arbres fruitiers, maraîchage…) sont exclues des surfaces
-        mais comptées dans les montants, les déclarations et les dossiers.
+        mais comptées dans les montants, le nombre de parcelles et les dossiers.
       </p>
 
       <h2>{{ libelleCultures }}</h2>
@@ -114,12 +105,6 @@
         <v-checkbox
           v-model="parCulture"
           label="Afficher par culture"
-          density="compact"
-          hide-details
-        ></v-checkbox>
-        <v-checkbox
-          v-model="oeascCultures"
-          :label="LIBELLE_OEASC"
           density="compact"
           hide-details
         ></v-checkbox>
@@ -179,13 +164,6 @@
           v-model="toutesSaisonsCarte"
           :disabled="chargementCarte"
           label="Toutes les années cumulées"
-          density="compact"
-          hide-details
-        ></v-checkbox>
-        <v-checkbox
-          v-model="oeascCarte"
-          :disabled="chargementCarte"
-          :label="LIBELLE_OEASC"
           density="compact"
           hide-details
         ></v-checkbox>
@@ -292,10 +270,10 @@ const familleCouleur = (nomType) => {
   return FAMILLES_COULEURS.find((f) => nom.includes(f.motif)) || FAMILLE_AUTRE;
 };
 
-const arrondi = (valeur, decimales) => Number(valeur.toFixed(decimales));
+// communes proposées dans les filtres mais décochées à l'ouverture de la page
+const COMMUNES_DECOCHEES = ['Ispagnac'];
 
-// case « uniquement les unités de gestion agricole de l'OEASC » de chaque section
-const LIBELLE_OEASC = "Uniquement l'OEASC";
+const arrondi = (valeur, decimales) => Number(valeur.toFixed(decimales));
 
 export default {
   name: 'pageDegatsAgricoles',
@@ -321,10 +299,8 @@ export default {
     toutesSaisonsCultures: false, // camembert : cumul de toutes les saisons
     parCulture: false, // camembert : détail par culture au lieu des types de culture
     toutesSaisonsCarte: false, // carte : cumul de toutes les saisons au lieu de idSaisonCarte
-    // par section : uniquement les déclarations des unités de gestion agricole de l'OEASC
-    oeascSaisons: true,
     // filtres des 4 graphiques par saison : options proposées et identifiants sélectionnés
-    // (tout est sélectionné par défaut, une fois les options chargées)
+    // (tout est sélectionné par défaut, sauf COMMUNES_DECOCHEES, une fois les options chargées)
     optionsFiltres: null,
     cleSaisons: null, // paramètres de la dernière requête des saisons (ignore les réponses périmées)
     filtres: { communes: [], typesCulture: [], especes: [] },
@@ -333,9 +309,6 @@ export default {
     // idem pour la carte (types de culture et espèces uniquement)
     filtresCarte: { communes: [], typesCulture: [], especes: [] },
     enVolume: false, // 4e graphique : volume détruit (qtx) au lieu des surfaces
-    oeascCultures: true,
-    oeascCarte: true,
-    LIBELLE_OEASC,
     chargementCarte: false, // true pendant le chargement des communes de la carte
     geojsonCommunes: null, // communes + indicateurs pour idSaisonCarte (ou cumulés)
     mesureCultures: 'nb_declarations',
@@ -485,9 +458,6 @@ export default {
     idSaisonCultures(id_saison) {
       this.chargerCultures(id_saison);
     },
-    oeascSaisons() {
-      this.chargerSaisons();
-    },
     filtres: {
       deep: true,
       handler() {
@@ -501,17 +471,10 @@ export default {
         this.chargerCultures(this.idSaisonCultures);
       },
     },
-    oeascCultures() {
-      this.chargerCulturesToutesSaisons();
-      this.chargerCultures(this.idSaisonCultures);
-    },
     idSaisonCarte() {
       this.chargerCommunes();
     },
     toutesSaisonsCarte() {
-      this.chargerCommunes();
-    },
-    oeascCarte() {
       this.chargerCommunes();
     },
     filtresCarte: {
@@ -565,28 +528,25 @@ export default {
       };
     },
     chargerSaisons() {
-      const uniquement_oeasc = this.oeascSaisons;
-      const params = { uniquement_oeasc, ...this.paramsFiltres(this.filtres) };
+      const params = this.paramsFiltres(this.filtres);
       const cle = JSON.stringify(params);
       this.cleSaisons = cle;
       return apiRequest('GET', 'api/agricole/results/saisons', { params }).then((res) => {
-        // ignore une réponse arrivée après un nouveau changement de la case ou des filtres
+        // ignore une réponse arrivée après un nouveau changement des filtres
         if (cle === this.cleSaisons) {
           this.saisons = res.items || [];
         }
       });
     },
     chargerCulturesToutesSaisons() {
-      const uniquement_oeasc = this.oeascCultures;
       const cle = JSON.stringify(this.filtresCultures);
       apiRequest('GET', 'api/agricole/results/cultures', {
         params: {
           toutes_saisons: true,
-          uniquement_oeasc,
           ...this.paramsFiltres(this.filtresCultures),
         },
       }).then((res) => {
-        if (uniquement_oeasc === this.oeascCultures && cle === JSON.stringify(this.filtresCultures)) {
+        if (cle === JSON.stringify(this.filtresCultures)) {
           this.culturesToutesSaisons = res.items || [];
         }
       });
@@ -596,33 +556,29 @@ export default {
         this.cultures = [];
         return;
       }
-      const uniquement_oeasc = this.oeascCultures;
       const cle = JSON.stringify(this.filtresCultures);
       apiRequest('GET', 'api/agricole/results/cultures', {
-        params: { id_saison, uniquement_oeasc, ...this.paramsFiltres(this.filtresCultures) },
+        params: { id_saison, ...this.paramsFiltres(this.filtresCultures) },
       }).then((res) => {
-        // ignore une réponse arrivée après un nouveau changement de saison, de case ou de filtre
+        // ignore une réponse arrivée après un nouveau changement de saison ou de filtre
         if (
           id_saison === this.idSaisonCultures &&
-          uniquement_oeasc === this.oeascCultures &&
           cle === JSON.stringify(this.filtresCultures)
         ) {
           this.cultures = res.items || [];
         }
       });
     },
-    requeteCarteCourante(id_saison, toutes_saisons, uniquement_oeasc, cle) {
+    requeteCarteCourante(id_saison, toutes_saisons, cle) {
       return (
         cle === JSON.stringify(this.filtresCarte) &&
         id_saison === this.idSaisonCarte &&
-        toutes_saisons === this.toutesSaisonsCarte &&
-        uniquement_oeasc === this.oeascCarte
+        toutes_saisons === this.toutesSaisonsCarte
       );
     },
     chargerCommunes() {
       const id_saison = this.idSaisonCarte;
       const toutes_saisons = this.toutesSaisonsCarte;
-      const uniquement_oeasc = this.oeascCarte;
       if (!toutes_saisons && !id_saison) {
         this.geojsonCommunes = null;
         this.chargementCarte = false;
@@ -633,26 +589,25 @@ export default {
       const { types_culture, especes } = this.paramsFiltres(this.filtresCarte);
       const params = {
         ...(toutes_saisons ? { toutes_saisons: true } : { id_saison }),
-        uniquement_oeasc,
         types_culture,
         especes,
       };
       apiRequest('GET', 'api/agricole/results/communes', { params })
         .then((res) => {
-          // ignore une réponse arrivée après un nouveau changement de saison, de cumul ou de case
-          if (this.requeteCarteCourante(id_saison, toutes_saisons, uniquement_oeasc, cle)) {
+          // ignore une réponse arrivée après un nouveau changement de saison, de cumul ou de filtre
+          if (this.requeteCarteCourante(id_saison, toutes_saisons, cle)) {
             this.geojsonCommunes = res;
           }
         })
         .finally(() => {
-          if (this.requeteCarteCourante(id_saison, toutes_saisons, uniquement_oeasc, cle)) {
+          if (this.requeteCarteCourante(id_saison, toutes_saisons, cle)) {
             this.chargementCarte = false;
           }
         });
     },
   },
   mounted() {
-    // options des filtres : tout est sélectionné par défaut (sans déclencher de rechargement
+    // options des filtres : sélection par défaut (sans déclencher de rechargement
     // superflu : le watcher ne s'applique qu'après le premier chargement des saisons)
     const chargementFiltres = apiRequest('GET', 'api/agricole/results/filtres')
       .then((res) => {
@@ -661,14 +616,16 @@ export default {
           types_culture: res.types_culture || [],
           especes: res.especes || [],
         };
-        const toutSelectionne = () => ({
-          communes: this.optionsFiltres.communes.map((c) => c.id),
+        const selectionParDefaut = () => ({
+          communes: this.optionsFiltres.communes
+            .filter((c) => !COMMUNES_DECOCHEES.includes(c.nom))
+            .map((c) => c.id),
           typesCulture: this.optionsFiltres.types_culture.map((t) => t.id),
           especes: this.optionsFiltres.especes.map((e) => e.id),
         });
-        this.filtres = toutSelectionne();
-        this.filtresCultures = toutSelectionne();
-        this.filtresCarte = toutSelectionne();
+        this.filtres = selectionParDefaut();
+        this.filtresCultures = selectionParDefaut();
+        this.filtresCarte = selectionParDefaut();
       })
       .catch((err) => console.error('dégâts agricoles (filtres) :', err));
     chargementFiltres

@@ -77,7 +77,7 @@ La saison du camembert et celle de la carte se choisissent séparément avec un 
 
 **Surfaces** : seules les déclarations dont l'unité est `ha` sont comptées dans les surfaces. Les déclarations évaluées en nombre de plants ou en kilogrammes (colonne « Unité de la quantité détruite expertisé ») portent dans la colonne « surface » une valeur qui n'est pas en hectares ; elles restent comptées dans les montants, les déclarations et les dossiers.
 
-Routes (publiques, zone OEASC), requêtes dans `backend/oeasc/modules/oeasc/agricole/repository.py` :
+Routes (publiques, zone OEASC ; toutes les unités de gestion sont comptées, le périmètre se restreint par les communes), requêtes dans `backend/oeasc/modules/oeasc/agricole/repository.py` :
 
 - `GET api/agricole/results/saisons` : indicateurs par saison ;
 - `GET api/agricole/results/cultures?id_saison=` : indicateurs par culture, avec le `nom_type_culture` de chacune (le regroupement par type est fait côté frontend). Avec `?toutes_saisons=true`, cumul de toutes les saisons ;

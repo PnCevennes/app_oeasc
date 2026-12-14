@@ -1,7 +1,7 @@
 <!--
   Filtres des graphiques par saison : trois listes déroulantes à choix multiples
   (communes, types de culture, espèces). v-model = { communes, typesCulture, especes },
-  trois tableaux d'identifiants. Tout est sélectionné par défaut (par le parent).
+  trois tableaux d'identifiants. La sélection par défaut est fixée par le parent.
   Les communes sont triées par département (48 puis 30) puis par nom, chaque
   département étant introduit par un intitulé et une couleur distincte.
 -->
