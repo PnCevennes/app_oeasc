@@ -63,105 +63,111 @@
     </div>
 
 
+    <!-- suivi de l'import : progression, message final et journal, dans un cadre centré -->
     <div
-      v-if="uploading"
-      class="mt-3"
+      v-if="uploading || message || reponse_affichee.length > 0"
+      class="cadre-suivi"
     >
-      <v-progress-linear
-        indeterminate
-        color="primary"
-      ></v-progress-linear>
       <div
-        v-if="etapeMessage"
-        style="margin-top: 0.35rem; font-size: 0.9rem; color: #555"
+        v-if="uploading"
+        class="mt-3"
       >
-        {{ etapeMessage }}
+        <v-progress-linear
+          indeterminate
+          color="primary"
+        ></v-progress-linear>
+        <div
+          v-if="etapeMessage"
+          style="margin-top: 0.35rem; font-size: 0.9rem; color: #555"
+        >
+          {{ etapeMessage }}
+        </div>
+        <div style="margin-top: 0.15rem; font-size: 0.8rem; color: #888">
+          Le traitement s'exécute sur le serveur et se terminera même si l'opération est longue. Merci
+          de patienter sans fermer cette page.
+        </div>
       </div>
-      <div style="margin-top: 0.15rem; font-size: 0.8rem; color: #888">
-        Le traitement s'exécute sur le serveur et se terminera même si l'opération est longue. Merci
-        de patienter sans fermer cette page.
-      </div>
-    </div>
 
-    <!-- affichage des messages de succès ou d'erreur après l'import -->
-    <div
-      v-if="message"
-      class="mt-3"
-    >
+      <!-- affichage des messages de succès ou d'erreur après l'import -->
       <div
-        v-if="error"
-        style="color: crimson"
+        v-if="message"
+        class="mt-3"
       >
-        {{ message }}
+        <div
+          v-if="error"
+          style="color: crimson"
+        >
+          {{ message }}
+        </div>
+        <div
+          v-else
+          style="color: green"
+        >
+          {{ message }}
+        </div>
       </div>
-      <div
-        v-else
-        style="color: green"
-      >
-        {{ message }}
-      </div>
-    </div>
 
-    <!-- affichage de json_data_bdd sous forme du tableau -->
-    <div
-      style="margin-top: 1rem; max-width: 100%"
-      v-if="reponse_affichee.length > 0"
-    >
-      <table>
-        <thead>
-          <tr>
-            <th>JOURNAL</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(value, idx) in reponse_affichee"
-            :key="idx"
-          >
-            <td>
-              <v-icon
-                v-if="value.type === 'error'"
-                color="error"
-                left
-              >
-                mdi-close-circle
-              </v-icon>
-              <v-icon
-                v-else-if="value.type === 'info'"
-                color="green"
-                left
-              >
-                mdi-check-circle
-              </v-icon>
-              <v-icon
-                v-else-if="value.type === 'file'"
-                color="blue"
-                left
-              >
-                mdi-file
-              </v-icon>
-              <v-icon
-                v-else-if="value.type === 'warning'"
-                color="orange"
-                left
-              >
-                mdi-alert
-              </v-icon>
-              <span v-if="value.type === 'file'">
-                Un fichier à été généré:
-                <a
-                  :href="create_url_fichier_erreur(value.message)"
-                  target="_blank"
-                  rel="noopener noreferrer"
+      <!-- affichage de json_data_bdd sous forme du tableau -->
+      <div
+        class="mt-3"
+        v-if="reponse_affichee.length > 0"
+      >
+        <table class="journal-table">
+          <thead>
+            <tr>
+              <th>JOURNAL</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(value, idx) in reponse_affichee"
+              :key="idx"
+            >
+              <td>
+                <v-icon
+                  v-if="value.type === 'error'"
+                  color="error"
+                  left
                 >
-                  {{ value.message }}
-                </a>
-              </span>
-              <span v-else>{{ value.message }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                  mdi-close-circle
+                </v-icon>
+                <v-icon
+                  v-else-if="value.type === 'info'"
+                  color="green"
+                  left
+                >
+                  mdi-check-circle
+                </v-icon>
+                <v-icon
+                  v-else-if="value.type === 'file'"
+                  color="blue"
+                  left
+                >
+                  mdi-file
+                </v-icon>
+                <v-icon
+                  v-else-if="value.type === 'warning'"
+                  color="orange"
+                  left
+                >
+                  mdi-alert
+                </v-icon>
+                <span v-if="value.type === 'file'">
+                  Un fichier à été généré:
+                  <a
+                    :href="create_url_fichier_erreur(value.message)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ value.message }}
+                  </a>
+                </span>
+                <span v-else>{{ value.message }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- consignes et exemple du fichier à importer -->
@@ -583,6 +589,22 @@ export default {
 }
 .mt-3 {
   margin-top: 1rem;
+}
+.cadre-suivi {
+  margin: 1.5rem auto 0;
+  width: 75%;
+  padding: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fafafa;
+  text-align: center;
+  overflow-wrap: anywhere;
+  /* les messages longs ne doivent pas élargir la page */
+  contain: inline-size;
+}
+.journal-table {
+  margin: 0 auto;
+  text-align: left;
 }
 .modele-fichier {
   margin: 1.5rem auto 0;
