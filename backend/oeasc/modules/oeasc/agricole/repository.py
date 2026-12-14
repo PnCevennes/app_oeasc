@@ -14,6 +14,7 @@ from .models import (
     TCulture,
     TTypeCulture,
     TDeclarationAgricole,
+    TUgAgricole,
 )
 
 from oeasc.utils.env import db as DB
@@ -29,6 +30,14 @@ TOLERANCE_SIMPLIFICATION = 50
 # part minimale de la surface d'une commune dans le périmètre OEASC pour qu'elle
 # figure sur la carte (écarte les communes qui ne font que toucher la limite)
 PART_MIN_DANS_OEASC = 0.05
+
+# secteur géographique de l'OEASC (`ref_geo`) -> unité de gestion agricole correspondante
+UG_PAR_SECTEUR_GEO = {
+    "Aigoual": "10 / AIGOUAL",
+    "Causses et Gorges": "08 / MEJEAN",
+    "Mont Lozère": "09 / MONT LOZERE",
+    "Vallées cévenoles": "11 / CEVENNES",
+}
 
 
 def _surface_ha(colonne):
@@ -76,7 +85,8 @@ def _filtre_declarations(communes=None, types_culture=None, especes=None):
 
 def get_options_filtres():
     """Valeurs proposées dans les filtres des graphiques : communes (triées par
-    département puis nom), types de culture et espèces présentes dans les déclarations."""
+    département puis nom), types de culture et espèces présentes dans les déclarations,
+    et secteurs (unités de gestion de l'OEASC) avec les communes de chacun."""
     communes = DB.session.execute(
         select(TCommunesArea.id, TCommunesArea.nom, TCommunesArea.insee_dep)
         .order_by(TCommunesArea.insee_dep, TCommunesArea.nom)
@@ -97,11 +107,50 @@ def get_options_filtres():
         )
         .order_by(TEspeces.nom_espece)
     ).all()
+    # une commune appartient aux unités de gestion dans lesquelles elle a des
+    # déclarations (comme les contours de la carte) ; sans déclaration, elle est
+    # rattachée d'après le périmètre géographique des secteurs
+    rattachements = DB.session.execute(
+        select(TUgAgricole.nom_ug_agricole, TDeclarationAgricole.id_commune)
+        .join(
+            TDeclarationAgricole,
+            TDeclarationAgricole.id_ug_agricole == TUgAgricole.id_ug_agricole,
+        )
+        .where(TUgAgricole.in_oeasc, TDeclarationAgricole.id_commune.isnot(None))
+        .distinct()
+    ).all()
+    secteurs = {}
+    for nom_ug, id_commune in rattachements:
+        secteurs.setdefault(nom_ug, []).append(id_commune)
+    for nom_secteur, id_commune in _communes_sans_declaration_par_secteur():
+        nom_ug = UG_PAR_SECTEUR_GEO.get(nom_secteur)
+        if nom_ug:
+            secteurs.setdefault(nom_ug, []).append(id_commune)
     return {
+        "secteurs": [{"nom": nom, "communes": ids} for nom, ids in secteurs.items()],
         "communes": [{"id": r[0], "nom": r[1], "departement": r[2]} for r in communes],
         "types_culture": [{"id": r[0], "nom": r[1]} for r in types_culture],
         "especes": [{"id": r[0], "nom": r[1]} for r in especes],
     }
+
+
+def _communes_sans_declaration_par_secteur():
+    """(secteur géographique, id de commune) pour les communes sans aucune
+    déclaration rattachée à une unité de gestion. Un point intérieur de la commune
+    suffit : ces communes sont entièrement dans un secteur ou entièrement dehors."""
+    return DB.session.execute(text("""
+            SELECT s.area_name, c.id
+            FROM ref_geo.communes_aoa c
+            JOIN ref_geo.l_areas s
+              ON s.enable AND ST_Intersects(s.geom, ST_PointOnSurface(c.geom))
+            JOIN ref_geo.bib_areas_types t ON t.id_type = s.id_type
+            WHERE t.type_code = 'OEASC_SECTEUR'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM oeasc_agricole.t_declaration_agricole d
+                WHERE d.id_commune = c.id AND d.id_ug_agricole IS NOT NULL
+              )
+            """)).all()
 
 
 def get_saison(id_saison):

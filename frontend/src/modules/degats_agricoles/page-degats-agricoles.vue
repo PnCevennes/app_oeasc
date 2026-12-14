@@ -619,6 +619,7 @@ export default {
           communes: res.communes || [],
           types_culture: res.types_culture || [],
           especes: res.especes || [],
+          secteurs: res.secteurs || [],
         };
         const selectionParDefaut = () => ({
           communes: this.optionsFiltres.communes

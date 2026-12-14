@@ -263,7 +263,7 @@ def results_saisons():
 @bp.route("results/filtres", methods=["GET"])
 def results_filtres():
     """Valeurs proposées par les filtres des graphiques par saison :
-    communes (avec département), types de culture et espèces."""
+    communes (avec département), types de culture, espèces et secteurs (zone OEASC)."""
     return jsonify(get_options_filtres())
 
 

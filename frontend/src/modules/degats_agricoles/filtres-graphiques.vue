@@ -43,6 +43,21 @@
           title="Tout sélectionner / désélectionner"
           @click="basculer('communes', options.communes)"
         ></v-list-item>
+        <div
+          v-if="secteurs.length"
+          class="liens-secteurs"
+        >
+          <button
+            v-for="secteur of secteurs"
+            :key="secteur.nom"
+            type="button"
+            class="lien-secteur"
+            :title="`Cocher les communes du secteur ${secteur.nom}`"
+            @click="cocherCommunes(secteur.communes)"
+          >
+            {{ secteur.nom }}
+          </button>
+        </div>
         <v-divider></v-divider>
       </template>
     </v-select>
@@ -91,17 +106,34 @@ const DEPARTEMENTS = [
   { code: '30', nom: 'Gard (30)' },
 ];
 
+// ordre d'affichage et intitulé des secteurs ; `ug` : partie du nom de l'unité de gestion
+// (« 08 / MEJEAN », sans accents en base)
+const SECTEURS = [
+  { ug: 'MONT LOZERE', nom: 'Mont Lozère' },
+  { ug: 'MEJEAN', nom: 'Méjean' },
+  { ug: 'CEVENNES', nom: 'Cévennes' },
+  { ug: 'AIGOUAL', nom: 'Aigoual' },
+];
+
 export default {
   name: 'filtres-graphiques',
   props: {
     modelValue: { required: true }, // { communes, typesCulture, especes }
-    // { communes: [{ id, nom, departement }], types_culture: [{ id, nom }], especes: [{ id, nom }] }
+    // { communes: [{ id, nom, departement }], types_culture: [{ id, nom }], especes: [{ id, nom }],
+    //   secteurs: [{ nom, communes: [id] }] }
     options: { required: true },
     sansCommunes: { type: Boolean, default: false }, // masque le filtre des communes
     sansTypesCulture: { type: Boolean, default: false }, // masque le filtre des types de culture
   },
   emits: ['update:modelValue'],
   computed: {
+    // liens de sélection par secteur ; un secteur sans commune n'est pas proposé
+    secteurs() {
+      return SECTEURS.map(({ ug, nom }) => {
+        const secteur = (this.options.secteurs || []).find((s) => s.nom.includes(ug));
+        return { nom, communes: secteur ? secteur.communes : [] };
+      }).filter((s) => s.communes.length);
+    },
     // communes groupées par département (48 puis 30, puis autres), par ordre alphabétique
     itemsCommunes() {
       const items = [];
@@ -137,6 +169,10 @@ export default {
       const toutes = this.modelValue[champ].length === liste.length;
       this.maj(champ, toutes ? [] : liste.map((o) => o.id));
     },
+    // ajoute des communes à la sélection, sans décocher les autres
+    cocherCommunes(ids) {
+      this.maj('communes', [...new Set([...this.modelValue.communes, ...ids])]);
+    },
     resume(champ, liste) {
       const n = this.modelValue[champ].length;
       if (n === liste.length) {
@@ -159,6 +195,18 @@ export default {
   .filtres-graphiques {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.liens-secteurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px 16px 8px;
+}
+.lien-secteur {
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
 }
 /* teinte de fond par département pour les distinguer dans la liste */
 .commune-dep-48 {
