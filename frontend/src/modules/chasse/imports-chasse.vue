@@ -63,49 +63,6 @@
     </div>
 
 
-    <!-- exemple de modèle de fichier à importer (noms de colonnes de l'export geochasse) -->
-    <div class="modele-fichier">
-      <h3>Exemple de fichier à importer</h3>
-      <p class="modele-aide">
-        Fichier CSV exporté depuis Geochasse (séparateur « ; » ou « , », encodage UTF-8), avec une
-        ligne d'en-tête. Seules les colonnes ci-dessous sont utilisées, les autres colonnes de
-        l'export sont ignorées. Le numéro de bracelet doit exister dans les attributions de la
-        saison.
-      </p>
-      <div class="modele-scroll">
-        <table class="modele-table">
-          <thead>
-            <tr>
-              <th
-                v-for="col in modeleColonnes"
-                :key="col"
-              >
-                {{ col }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(ligne, idx) in modeleLignes"
-              :key="idx"
-            >
-              <td
-                v-for="(valeur, i) in ligne"
-                :key="i"
-              >
-                {{ valeur }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="modele-aide">
-        <b>ESPECE</b> : CERF, CHEVREUIL ou MOUFLON. <b>SEXE</b> : Male, Femelle ou Indéterminé.
-        <b>PESEE</b> : Plein ou Vidé. <b>TYPE CHASSE</b> : Individuel, Collective ou Battue.
-        <b>DATE</b> : jj/mm/aaaa ou aaaa-mm-jj. <b>LON</b> / <b>LAT</b> : degrés décimaux (WGS84).
-      </p>
-    </div>
-
     <div
       v-if="uploading"
       class="mt-3"
@@ -207,6 +164,101 @@
       </table>
     </div>
 
+    <!-- consignes et exemple du fichier à importer -->
+    <div class="modele-fichier">
+      <h3>Fichier à importer</h3>
+      <p class="modele-aide">
+        Geochasse exporte des noms de colonnes décalés par rapport aux données.
+        <b>Avant chaque import, corrigez la ligne 1</b> du fichier : les noms suivants doivent être
+        au-dessus des bonnes données.
+      </p>
+      <table class="modele-table">
+        <thead>
+          <tr>
+            <th>Cellule</th>
+            <th>Nom à saisir</th>
+            <th>Données présentes dans la colonne</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="col in colonnesARenommer"
+            :key="col.cellule"
+          >
+            <td>{{ col.cellule }}</td>
+            <td class="modele-renommee">{{ col.nom }}</td>
+            <td>{{ col.contenu }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="modele-aide">
+        <b>Effacez aussi le nom en AR1</b> : geochasse y écrit « LONG CORNE D (ISARD) », ce qui ferait
+        un doublon avec BB1 et bloquerait l'import.
+      </p>
+      <p class="modele-aide">
+        L'import est bloqué si la dernière colonne n'a pas de nom, ou si PARC_NOM_TIREUR ou
+        PARC_LIEU_DIT ne contiennent que des nombres. Les cellules citées sont celles de l'export
+        actuel : vérifiez le contenu des colonnes avant de renommer.
+      </p>
+
+      <h3 class="mt-3">Exemple de fichier corrigé</h3>
+      <p class="modele-aide">
+        CSV séparé par « , » ou « ; », encodage UTF-8 (faire défiler horizontalement). « (vide) » :
+        cellule sans nom.
+      </p>
+      <p class="modele-aide">
+        <span class="modele-legende modele-utilisee">Colonne à garder, même vide</span>
+        <span class="modele-legende modele-renommee">Nom remis à sa place</span>
+        <span class="modele-legende modele-utilisee modele-renommee">Les deux</span>
+      </p>
+      <div class="modele-scroll">
+        <table class="modele-table">
+          <thead>
+            <tr>
+              <th
+                v-for="col in modeleColonnes"
+                :key="col.lettre"
+              >
+                {{ col.lettre }}
+              </th>
+            </tr>
+            <tr>
+              <th
+                v-for="col in modeleColonnes"
+                :key="col.lettre"
+                :class="{
+                  'modele-utilisee': col.utilisee,
+                  'modele-renommee': col.renommee,
+                }"
+              >
+                {{ col.nom || '(vide)' }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(ligne, idx) in modeleLignes"
+              :key="idx"
+            >
+              <td
+                v-for="col in modeleColonnes"
+                :key="col.lettre"
+              >
+                {{ ligne[col.lettre] }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="modele-aide">
+        <b>ESPECE</b> : CERF, CHEVREUIL ou MOUFLON. <b>SEXE</b> : Male, Femelle ou Indéterminé.
+        <b>PESEE</b> : Plein ou Vidé. <b>TYPE CHASSE</b> : Individuel, Collective ou Battue.
+        <b>DATE</b> : jj/mm/aaaa ou aaaa-mm-jj. <b>LON</b> / <b>LAT</b> : degrés décimaux (WGS84).
+        <b>LONG CORNE G / D (ISARD)</b> : longueurs des dagues gauche et droite (mm). Le numéro de
+        bracelet doit exister dans les attributions de la saison.
+      </p>
+    </div>
+
     <!-- popup qui demande la confirmation pour la mise à jour des données existantes si l'utilisateur a coché la checkbox -->
     <v-dialog
       v-model="affiche_popup_update"
@@ -248,6 +300,144 @@ import {
   parseJournal,
 } from '@/core/js/mixins/async-import.js';
 
+// cellules de la ligne 1 à corriger à la main dans l'export geochasse
+const COLONNES_A_RENOMMER = [
+  { cellule: 'BA1', nom: 'LONG CORNE G (ISARD)', contenu: 'Dague gauche' },
+  { cellule: 'BB1', nom: 'LONG CORNE D (ISARD)', contenu: 'Dague droite' },
+  { cellule: 'BC1', nom: 'PARC_NOM_TIREUR', contenu: 'Nom du tireur' },
+  { cellule: 'BD1', nom: 'PARC_LIEU_DIT', contenu: 'Lieu de tir' },
+];
+
+// ligne 1 attendue, une fois corrigée
+const ENTETE_MODELE = [
+  'ID',
+  'NUMERO',
+  'ESPECE',
+  'AGE',
+  'SEXE',
+  'POIDS',
+  'PESEE',
+  'RISQUE SANITAIRE',
+  'TYPE CHASSE',
+  'REF_BATTUE',
+  'NUMERO_BATTUE',
+  'REF_UG',
+  'ORIGINE_BRACELET',
+  'REF_DETENTEUR',
+  'NOM_DETENTEUR',
+  'REF_EQUIPE',
+  'NOM_EQUIPE',
+  'REF_MEMBRE',
+  'DATE',
+  'HEURE',
+  'DATE_SAISIE',
+  'COMMUNE',
+  'INSEE_COMMUNE',
+  'LIEU_DIT',
+  'TERRITOIRE',
+  'DEPT',
+  'LON',
+  'LAT',
+  'PHOTOS',
+  'COMMENTAIRE',
+  'NOM TIREUR',
+  'MATIN/APRES-MIDI',
+  'TIR PLOMB',
+  'SEROTHEQUE',
+  'METATARSE',
+  'LONG.PATTES',
+  'LONG.MACHOIRE 1',
+  'LONG.MACHOIRE 2',
+  'NB CORS',
+  'NB TETINES',
+  'NB EMBRYONS',
+  'TAILLE EMBRYONS (MM)',
+  '',
+  '',
+  'CIRCONF CORNE G (ISARD)',
+  'CIRCONF CORNE D (ISARD)',
+  'HAUTEUR CORNES (ISARD)',
+  'ECART CORNES (ISARD)',
+  'AGE (ISARD)',
+  '',
+  'DIAM. CORNES (MOUFLON)',
+  'AGE (MOUFLON)',
+  'LONG CORNE G (ISARD)',
+  'LONG CORNE D (ISARD)',
+  'PARC_NOM_TIREUR',
+  'PARC_LIEU_DIT',
+];
+
+// colonnes lues par l'import (cf. importation_csv.py) : à garder dans le csv, même vides
+const COLONNES_UTILISEES = [
+  'ID',
+  'NUMERO',
+  'ESPECE',
+  'AGE',
+  'SEXE',
+  'POIDS',
+  'PESEE',
+  'TYPE CHASSE',
+  'DATE',
+  'COMMUNE',
+  'LON',
+  'LAT',
+  'COMMENTAIRE',
+  'LONG.MACHOIRE 1',
+  'LONG.MACHOIRE 2',
+  'NB CORS',
+  'LONG CORNE G (ISARD)',
+  'LONG CORNE D (ISARD)',
+  'PARC_NOM_TIREUR',
+  'PARC_LIEU_DIT',
+];
+
+// lignes fictives, indexées par la lettre de colonne
+const LIGNES_MODELE = [
+  {
+    A: '102001',
+    B: 'CEM006575',
+    C: 'CERF',
+    D: 'Adulte',
+    E: 'Male',
+    F: '146',
+    G: 'Plein',
+    I: 'Battue',
+    S: '2026-10-24',
+    V: 'BASSURELS',
+    AA: '3.5412',
+    AB: '44.2105',
+    AM: '10',
+    BA: '310',
+    BB: '305',
+    BC: 'Dupont Jean',
+    BD: 'Aire de Côte',
+  },
+  {
+    A: '102002',
+    B: 'MOM005114',
+    C: 'MOUFLON',
+    D: 'Adulte',
+    E: 'Male',
+    F: '38',
+    G: 'Plein',
+    I: 'Individuel',
+    S: '2026-10-25',
+    V: 'CASSAGNAS',
+    AA: '',
+    AB: '',
+    AR: '67',
+    BC: 'Martin Paul',
+    BD: 'les laupies',
+  },
+];
+
+// 0 -> A, 25 -> Z, 26 -> AA ...
+function lettreColonne(index) {
+  const lettre = String.fromCharCode(65 + (index % 26));
+  return index < 26 ? lettre : lettreColonne(Math.floor(index / 26) - 1) + lettre;
+}
+
 export default {
   name: 'imports-chasse',
   mixins: [asyncImportMixin, updatePopupMixin],
@@ -262,63 +452,14 @@ export default {
       saison: null,
       nom_fichier_erreur: null, // si il est différent de null, on propose un bouton de téléchargement du fichier d'erreur généré par le backend
       url_fichier_erreur: null,
-      // noms de colonnes tels qu'ils sont exportés par Geochasse
-      modeleColonnes: [
-        'ID',
-        'NUMERO',
-        'ESPECE',
-        'AGE',
-        'SEXE',
-        'POIDS',
-        'PESEE',
-        'TYPE CHASSE',
-        'DATE',
-        'COMMUNE',
-        'LON',
-        'LAT',
-        'COMMENTAIRE',
-        'NB CORS',
-        'PARC_NOM_TIREUR',
-        'PARC_LIEU_DIT',
-      ],
-      modeleLignes: [
-        [
-          '49816',
-          'CEM006575',
-          'CERF',
-          'Adulte',
-          'Male',
-          '146.3',
-          'Plein',
-          'Battue',
-          '2026-10-24',
-          'FRAISSINET DE FOURQUES',
-          '3.5412',
-          '44.2105',
-          '',
-          '6',
-          'Dupont Jean',
-          'Tabilloux',
-        ],
-        [
-          '49820',
-          'CHF004512',
-          'CHEVREUIL',
-          'Jeune',
-          'Femelle',
-          '14.2',
-          'Vidé',
-          'Individuel',
-          '2026-10-25',
-          'LE PONT DE MONTVERT',
-          '3.7935',
-          '44.4153',
-          '',
-          '',
-          'Martin Paul',
-          'Fretma',
-        ],
-      ],
+      colonnesARenommer: COLONNES_A_RENOMMER,
+      modeleColonnes: ENTETE_MODELE.map((nom, i) => ({
+        nom,
+        lettre: lettreColonne(i),
+        renommee: COLONNES_A_RENOMMER.some((col) => col.cellule === `${lettreColonne(i)}1`),
+        utilisee: COLONNES_UTILISEES.includes(nom),
+      })),
+      modeleLignes: LIGNES_MODELE,
     };
   },
   methods: {
@@ -462,6 +603,8 @@ export default {
 }
 .modele-scroll {
   overflow-x: auto;
+  /* le tableau (56 colonnes) ne doit pas élargir la page : il défile dans son cadre */
+  contain: inline-size;
 }
 .modele-table {
   margin: 0 auto;
@@ -477,5 +620,26 @@ export default {
 }
 .modele-table th {
   background: #f1f1f1;
+}
+.modele-table .modele-renommee,
+.modele-legende.modele-renommee {
+  background: #fff3b0;
+  font-weight: bold;
+}
+.modele-table .modele-utilisee,
+.modele-legende.modele-utilisee {
+  background: #ffc2b3;
+  font-weight: bold;
+}
+.modele-table .modele-utilisee.modele-renommee,
+.modele-legende.modele-utilisee.modele-renommee {
+  background: linear-gradient(to bottom, #ffc2b3 50%, #fff3b0 50%);
+}
+.modele-legende {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 2px 8px;
+  border: 1px solid #ccc;
+  color: #333;
 }
 </style>

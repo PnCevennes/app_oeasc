@@ -20,6 +20,8 @@
 # Une fois traité, il faudrait enregistrer tous les nouveaux synonymes des lieux de tir
 
 
+import csv
+import io
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -136,15 +138,26 @@ POIDS_VIDE_MAXIMUM = {
 TAILLE_MINIMUM_MANDIBULES = 5
 TAILLE_MAXIMUM_MANDIBULES = 300
 
-# L'export geochasse provoque des décalages dans les noms de colonnes. La variable suivante les renomme correctement
-# Mais il faudra la modifier le jour où geochasse corrigera le problème.
-ERREUR_NOMS_COLONNES_GEOCHASSE = {
+# Noms normalisés (cf. COLUMNS_NAME) -> noms utilisés par le traitement et la bdd.
+# Les longueurs de cornes "ISARD" de geochasse contiennent les longueurs de dagues.
+RENOMMAGE_COLONNES = {
     "parc_nom_tireur": "auteur_tir_str",
     "parc_lieu_dit": "lieu_tir_txt",
-    "long_cornes_G_isard": "cors_nb",
+    "long_cornes_G_isard": "long_dagues_gauche",
+    "long_cornes_D_isard": "long_dagues_droite",
+    "nb_cors": "cors_nb",
     "long_machoire_1": "long_mandibules_droite",
     "long_machoire_2": "long_mandibules_gauche",
     "commentaires": "commentaire",
+}
+
+# Colonnes dont le nom doit être remis à la bonne place à la main avant l'import
+# (geochasse exporte un en-tête décalé par rapport aux données).
+COLONNES_OBLIGATOIRES = {
+    "parc_nom_tireur": "PARC_NOM_TIREUR",
+    "parc_lieu_dit": "PARC_LIEU_DIT",
+    "long_cornes_G_isard": "LONG CORNE G (ISARD)",
+    "long_cornes_D_isard": "LONG CORNE D (ISARD)",
 }
 # Pour les mouflons l'age est un entier
 ERREUR_AGE = {"1": "ADULTE"}
@@ -248,11 +261,11 @@ COLUMNS_NAME = {
     "long_corne_mouflon": ["LONG CORNES (MOUFLON)"],
     "diam_corne_mouflon": ["DIAM. CORNES (MOUFLON)"],
     "age_mouflon": ["AGE (MOUFLON)"],
-    "long_dagues_gauche": ["LONG_DAGUE (1)", "LONG_DAGUE G", "LONG CORNE G"],
-    "long_dagues_droite": ["LONG_DAGUE (2)", "LONG_DAGUE D", "LONG CORNE D"],
     "parc_nom_tireur": ["PARC_NOM_TIREUR"],
     "parc_lieu_dit": ["PARC_LIEU_DIT"],
     "parc_lieu_dit2": ["PARC_LIEU_DIT2"],
+    "taille_embryons": ["TAILLE EMBRYONS (MM)"],
+    "munition": ["MUNITION"],
 }
 
 
@@ -285,9 +298,9 @@ COLUMNS_INUTILES = [
     "long_corne_mouflon",
     "diam_corne_mouflon",
     "age_mouflon",
-    "nb_cors",
-    "long_cornes_D_isard",
     "hauteur_cornes_isard",
+    "taille_embryons",
+    "munition",
     "heure",
 ]
 
@@ -390,22 +403,82 @@ def get_columns_mapping(
     return liste_columns_result
 
 
-def _nb_champs_lignes(file, sep):
-    """Nombre de champs des lignes de données du csv (max sur les 50 premières,
-    en-tête exclu). Le curseur du fichier est restauré."""
-    import csv
-
-    pos = file.tell()
+def _est_nombre(valeur):
     try:
-        file.seek(0)
-        texte = file.read(500000).decode("utf-8-sig", errors="replace")
-    finally:
-        file.seek(pos)
-    lignes = texte.splitlines()[1:51]
-    return max(
-        (len(r) for r in csv.reader(lignes, delimiter=sep)),
-        default=0,
+        float(valeur.replace(",", ".").replace(" ", ""))
+        return True
+    except ValueError:
+        return False
+
+
+def mapping_entete(entete: list[str], lignes: list[list[str]]):
+    """Contrôle l'en-tête du csv et renvoie (noms, non_reconnues, erreurs).
+
+    noms : un nom unique par colonne (`_ignoree_<i>` si la colonne n'est pas utilisée).
+    non_reconnues : noms de l'en-tête qui ne correspondent à aucune colonne connue.
+    erreurs : si non vide, l'import doit être bloqué.
+    """
+    entete = [nom.strip() for nom in entete]
+    largeur = max([len(entete)] + [len(ligne) for ligne in lignes])
+    valeurs = [
+        [ligne[i].strip() for ligne in lignes if i < len(ligne) and ligne[i].strip()]
+        for i in range(largeur)
+    ]
+
+    # en-tête resté tel que geochasse l'exporte : dernier nom vide ou noms manquants
+    if not entete or not entete[-1] or largeur > len(entete):
+        return (
+            [],
+            [],
+            [
+                "La dernière colonne n'a pas de nom sur la ligne 1 : "
+                "les noms de colonnes n'ont pas été modifiés."
+            ],
+        )
+
+    mapping = get_columns_mapping(
+        colonnes_csv=entete, columns_name=COLUMNS_NAME, seuil_similarite=90
     )
+    erreurs = []
+    non_reconnues = []
+    positions = {}
+    for i, (nom_csv, nom) in enumerate(zip(entete, mapping)):
+        if nom is None:
+            if nom_csv:
+                non_reconnues.append(nom_csv)
+        else:
+            positions.setdefault(nom, []).append(i)
+
+    # Un même nom présent deux fois (l'ancien emplacement n'a pas à être renommé) :
+    # on garde la colonne qui contient des données.
+    retenues = {}
+    for nom, indices in positions.items():
+        remplies = [i for i in indices if valeurs[i]]
+        if len(remplies) > 1:
+            erreurs.append(
+                f"Le nom de colonne '{entete[remplies[0]]}' est présent plusieurs fois "
+                "sur des colonnes contenant des données."
+            )
+        retenues[(remplies or indices)[0]] = nom
+
+    for nom, libelle in COLONNES_OBLIGATOIRES.items():
+        if nom not in positions:
+            erreurs.append(f"La colonne '{libelle}' est absente.")
+
+    for nom in ("parc_nom_tireur", "parc_lieu_dit"):
+        for i, nom_retenu in retenues.items():
+            if (
+                nom_retenu == nom
+                and valeurs[i]
+                and all(_est_nombre(v) for v in valeurs[i])
+            ):
+                erreurs.append(
+                    f"La colonne '{COLONNES_OBLIGATOIRES[nom]}' ne contient que des nombres : "
+                    "les noms de colonnes n'ont pas été modifiés."
+                )
+
+    noms = [retenues.get(i, f"_ignoree_{i}") for i in range(len(entete))]
+    return noms, non_reconnues, erreurs
 
 
 def uniformise_communes(serie):
@@ -560,6 +633,10 @@ def uniformise_date(serie):
         "%Y/%m/%d %H:%M:%S",
         "%Y.%m.%d %H:%M:%S",
     ]
+    # L'index (numéros de bracelet) peut contenir des doublons : on travaille sur
+    # un index positionnel et on le restaure à la fin.
+    index_origine = serie.index
+    serie = serie.reset_index(drop=True)
     # Chaque format est essayé valeur par valeur : un fichier qui mélange
     # plusieurs formats n'invalide pas les dates convertibles.
     resultat = pd.Series(None, index=serie.index, dtype=object)
@@ -579,6 +656,7 @@ def uniformise_date(serie):
             f"Impossible de convertir {restantes.sum()} date(s) avec les formats connus, "
             f"ex. '{serie[restantes].iloc[0]}'."
         )
+    resultat.index = index_origine
     return resultat
 
 
@@ -694,81 +772,54 @@ def etape__récuperation_csv(apiResponse, source=None):
                 )
                 return pd.DataFrame(), apiResponse
 
-        file_save = file
+        contenu = file.read().decode("utf-8-sig")
+        file.seek(0)
 
-        # repère le caratère de séparation utilisé dans le csv ("," ou ";") et utilise le bon séparateur pour lire le csv. Par défaut geochasse utilise ";" mais il arrive que le csv soit exporté avec "," comme séparateur.
-        # On lit les 5 premières lignes du csv pour repérer le séparateur utilisé. Si le csv contient moins de 5 lignes, on lit toutes les lignes.
-        sample = file.read(1024).decode(
-            "utf-8-sig"
-        )  # Lire les premiers 1024 octets du fichier pour détecter le séparateur
-        file.seek(0)  # Revenir au début du fichier après la lecture de l'échantillon
-        if sample.count(";") > sample.count(","):
-            sep = ";"
-        else:
-            sep = ","
+        # geochasse exporte avec ";" ou "," selon les cas : on regarde la ligne d'en-tête
+        ligne_entete = contenu.split("\n", 1)[0]
+        sep = ";" if ligne_entete.count(";") > ligne_entete.count(",") else ","
 
-        colonnes_csv = pd.read_csv(file, nrows=0, sep=sep).columns.tolist()
-        file.seek(
-            0
-        )  # Revenir au début du fichier: read_csv a pu avancer le curseur au-delà de la ligne d'en-tête (buffer interne du moteur C)
-        liste_mapping = get_columns_mapping(
-            colonnes_csv=colonnes_csv, columns_name=COLUMNS_NAME, seuil_similarite=90
-        )
+        lignes = list(csv.reader(io.StringIO(contenu, newline=""), delimiter=sep))
+        if len(lignes) < 2:
+            apiResponse.add_log("Le fichier CSV est vide", type_log="ERROR")
+            apiResponse.add_error(
+                user_message="Le fichier CSV est vide",
+                system_error="Le fichier CSV est vide",
+            )
+            return pd.DataFrame(), apiResponse
 
-        # colonnes présentes dans le csv mais non reconnues : geochasse change parfois
-        # ses noms de colonnes (cf ERREUR_NOMS_COLONNES_GEOCHASSE plus haut) sans que ça
-        # provoque d'erreur — la colonne correspondante est alors silencieusement vide
-        # (ex: "type_chasse" introuvable => mode de chasse toujours null en base).
-        # On avertit systématiquement dans le journal pour que ce soit visible.
-        colonnes_non_reconnues = [
-            col_csv
-            for col_csv, col_reconnue in zip(colonnes_csv, liste_mapping)
-            if col_reconnue is None
-        ]
+        noms, colonnes_non_reconnues, erreurs = mapping_entete(lignes[0], lignes[1:])
+        if erreurs:
+            for erreur in erreurs:
+                apiResponse.add_log(erreur, type_log="ERROR")
+            user_message = (
+                "Import bloqué : modifiez les noms de colonnes sur la ligne 1 du fichier "
+                "(voir l'exemple sous le formulaire) puis relancez l'import."
+            )
+            # add_error ajoute aussi la ligne au journal
+            apiResponse.add_error(user_message=user_message, system_error=user_message)
+            return pd.DataFrame(), apiResponse
+
+        # colonnes présentes dans le csv mais non reconnues : on avertit, sinon un
+        # changement de nom chez geochasse laisserait un champ vide sans rien signaler
         if colonnes_non_reconnues:
             apiResponse.add_log(
                 "Colonne(s) du CSV non reconnue(s), ignorée(s) : "
                 + ", ".join(f"'{c}'" for c in colonnes_non_reconnues)
                 + ". Si l'une d'elles correspond à un champ attendu (ex: TYPE CHASSE), "
-                "l'export geochasse a probablement changé de nom de colonne : ce champ "
-                "restera vide pour toutes les lignes importées.",
-                type_log="WARNING",
-            )
-
-        # Decalage de l'export geochasse : l'en-tete peut avoir MOINS de noms que les
-        # lignes n'ont de champs (ex. 53 noms pour 56 champs, oct. 2026). Les noms
-        # PARC_NOM_TIREUR / PARC_LIEU_DIT, derniers de l'en-tete, designent alors
-        # des colonnes de mesures et non le tireur / le lieu, qui sont decales vers
-        # la droite. On insere des colonnes factices avant ces deux noms pour
-        # restaurer l'alignement (et on les supprime ensuite).
-        n_champs = _nb_champs_lignes(file_save, sep)
-        n_manquants = n_champs - len(liste_mapping)
-        if n_manquants >= 2:
-            # le dernier champ des lignes est un champ vide de fin (";" final)
-            n_avant = n_manquants - 1
-            liste_mapping = (
-                liste_mapping[:-2]
-                + [f"_decalage_{i}" for i in range(n_avant)]
-                + liste_mapping[-2:]
-                + ["_decalage_fin"]
-            )
-            apiResponse.add_log(
-                f"L'en-tête du CSV compte {n_manquants} colonne(s) de moins que les lignes : "
-                "alignement corrigé pour le tireur et le lieu de tir.",
+                "ce champ restera vide pour toutes les lignes importées.",
                 type_log="WARNING",
             )
 
         df = pd.read_csv(
-            file_save,
+            file,
             sep=sep,
             encoding="utf-8-sig",
             skiprows=1,
-            names=liste_mapping,
+            names=noms,
             index_col=False,
         )
-        df = df.drop(
-            columns=[c for c in df.columns if str(c).startswith("_decalage_")]
-        )
+        df = df.drop(columns=[c for c in df.columns if c.startswith("_ignoree_")])
 
         if df.shape[0] == 0:
             apiResponse.add_log("Le fichier CSV est vide", type_log="ERROR")
@@ -848,7 +899,7 @@ def etape__clean_csv(df, apiResponse):
         df = df[df["id_geochasse"].apply(lambda x: str(x).isdigit())]
         df["id_geochasse"] = df["id_geochasse"].astype(int)
         # Correction des bugs et autres particularités bizarre de l'export geochasse.
-        df.rename(columns=ERREUR_NOMS_COLONNES_GEOCHASSE, inplace=True)
+        df.rename(columns=RENOMMAGE_COLONNES, inplace=True)
 
         # PREMIER TRI DES DONNÉES: on retire les sangliers et on ne garde que les colonnes qui nous intéressent
         df_trie = df.loc[(df["espece"] != "SANGLIER")]
@@ -919,7 +970,6 @@ def etape__recupération_attributions(df, id_saison, update, apiResponse):
     """
     Vérifie que l'id_saison est renseigné et valide, puis récupère les attributions de la saison en cours.
     Retourne un dataframe qui contient le csv geochasse fusionné avec les attributions.
-    L'index du dataframe retourné est le numéro de bracelet.
     update: non utilisé (toutes les attributions de la saison sont récupérées ; le tri insert / update se fait sur id_realisation).
     Si une erreur est détectée, le dataframe retourné est vide et la ApiResponse contient les messages d'erreur et le journal de l'opération. Si aucune erreur n'est détectée, le dataframe retourné contient les données des attributions et la ApiResponse contient le journal de l'opération.
     """
@@ -1038,6 +1088,11 @@ def etape__recupération_attributions(df, id_saison, update, apiResponse):
             df_fusion = df.join(df_attributions, how="outer")
             df_fusion = df_fusion.loc[df_fusion["id_geochasse"].notna()].copy()
 
+            # un bracelet peut apparaître plusieurs fois dans le csv : on le note puis on
+            # passe sur un index unique, pandas ne sachant pas aligner des doublons.
+            df_fusion["numero_doublon"] = df_fusion.index.duplicated(keep=False)
+            df_fusion = df_fusion.reset_index(drop=True)
+
             # pour les nouvelles réalisations, on met la zone affectée comme zone réalisée.
             df_fusion.loc[
                 (
@@ -1126,7 +1181,7 @@ def etape__verification_donnees_geochasse(df, apiResponse):
         # toutes les lignes d'un bracelet en double sont écartées, sans deviner laquelle est la bonne.
         _signaler(
             df,
-            df.index.duplicated(keep=False) & df["id_attribution"].notna().to_numpy(),
+            df["numero_doublon"] & df["id_attribution"].notna(),
             "Le numéro de bracelet apparaît plusieurs fois dans le fichier. ",
         )
 
@@ -1337,6 +1392,11 @@ def etape__verification_donnees_geochasse(df, apiResponse):
                 _idx_non_positifs(df[col]),
                 f"La longueur de dague {cote} n'est pas un nombre entier positif ou est différent de null. ",
             )
+
+        # pas de dagues chez le mouflon
+        df.loc[
+            df["espece"] == "MOUFLON", ["long_dagues_droite", "long_dagues_gauche"]
+        ] = None
 
         _signaler(
             df,
