@@ -69,9 +69,10 @@ Page `#/degats_agricoles/restitution_gd_public` (menu `Résultats des suivis` �
 
 Contenu :
 
+- des filtres par commune, type de culture et espèce, tout coché par défaut sauf les communes d'Ispagnac, Gorges du Tarn Causses et Massegros Causses Gorges (`COMMUNES_DECOCHEES`) ;
 - cinq graphiques en barres avec la saison en abscisse : montant total indemnisé, nombre de déclarations, nombre de dossiers, surface détruite et surface remise en état (ressemis), surface détruite cumulée ;
 - un camembert des types de culture touchés pour une saison, au choix en nombre de déclarations, surface détruite ou montant indemnisé (en affichage par culture, les parts de moins de 2 % sont regroupées dans « Autres cultures » ; les types de culture sont toujours affichés séparément, du moins au plus important à partir du haut dans le sens horaire, sauf le plus petit — MÉLANGE — placé en dernier : son libellé s'affiche ainsi en haut à gauche, du côté opposé aux autres). Deux cases à droite du champ de saison : « Cumuler toutes les saisons » (désactive le champ de saison et affiche le cumul de toutes les saisons) et « Afficher par culture » (détail par culture de `t_cultures` au lieu des types de `t_type_culture`). Une part garde la même couleur d'une saison et d'une mesure à l'autre ;
-- une carte des communes pour une saison : couleur selon la surface détruite (noir : plus de 10 ha, rouge : 5 à 10 ha, orange : 1 à 5 ha, vert : moins de 1 ha, blanc : 0 ha), infobulle avec le total indemnisé et le nombre de dossiers. En cumul, les seuils sont les quartiles des surfaces cumulées des communes touchées (hors communes à 0 ha), recalculés à chaque affichage et arrondis au dixième d'hectare : environ un quart des communes touchées par classe. La case « Toutes les années cumulées », à droite du champ de saison, désactive ce champ et affiche le cumul de toutes les saisons (surface détruite, total indemnisé, nombre de dossiers).
+- une carte des communes pour une saison, cadrée par défaut sur le périmètre OEASC (zoom par quarts de niveau). Les communes hors périmètre (moins de 5 % de leur surface dedans) ne sont pas affichées, faute de données. Couleur selon la surface détruite (noir : plus de 10 ha, rouge : 5 à 10 ha, orange : 1 à 5 ha, vert : moins de 1 ha, blanc : 0 ha), infobulle avec le total indemnisé et le nombre de dossiers. En cumul, les seuils sont les quartiles des surfaces cumulées des communes touchées (hors communes à 0 ha), recalculés à chaque affichage et arrondis au dixième d'hectare : environ un quart des communes touchées par classe. La case « Toutes les années cumulées », à droite du champ de saison, désactive ce champ et affiche le cumul de toutes les saisons (surface détruite, total indemnisé, nombre de dossiers).
 
 La saison du camembert et celle de la carte se choisissent séparément avec un champ numérique sur l'année de début de la saison (2024 pour 2024-2025).
 
@@ -81,6 +82,6 @@ Routes (publiques, zone OEASC ; toutes les unités de gestion sont comptées, le
 
 - `GET api/agricole/results/saisons` : indicateurs par saison ;
 - `GET api/agricole/results/cultures?id_saison=` : indicateurs par culture, avec le `nom_type_culture` de chacune (le regroupement par type est fait côté frontend). Avec `?toutes_saisons=true`, cumul de toutes les saisons ;
-- `GET api/agricole/results/communes?id_saison=` : GeoJSON des communes de `ref_geo.communes_aoa` (géométries simplifiées, WGS84) avec les indicateurs de la saison. Avec `?toutes_saisons=true` (sans `id_saison`), les indicateurs sont cumulés sur toutes les saisons.
+- `GET api/agricole/results/communes?id_saison=` : GeoJSON des communes de `ref_geo.communes_aoa` situées dans l'OEASC (géométries simplifiées, WGS84) avec les indicateurs de la saison. Avec `?toutes_saisons=true` (sans `id_saison`), les indicateurs sont cumulés sur toutes les saisons.
 
 L'ancien contenu CMS `degats_agricoles_restitution_gd_public` (« page en cours de construction ») n'est plus utilisé.

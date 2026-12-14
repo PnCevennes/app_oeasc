@@ -11,9 +11,8 @@ Fichier attendu (csv, xls, xlsx ou ods), une ligne par déclaration :
 
 Cas particuliers (lignes hors périmètre, écartées avant toute validation) :
     - secteur « 06 / GARDILLE/CHASSEZAC » : toutes les lignes ;
-    - secteur « 07 / SAUVETERRE » : toutes sauf celles de la commune d'Ispagnac ;
-    - communes de Gorges du Tarn Causses et Massegros Causses Gorges : toutes
-      les lignes, quel que soit le secteur.
+    - secteur « 07 / SAUVETERRE » : toutes sauf celles des communes d'Ispagnac,
+      Massegros Causses Gorges et Gorges du Tarn Causses.
 
 `traitement_import_degats_agricoles` est appelée en tâche de fond par
 `chasse.import_async._traiter` (thread + suivi JSON + polling), avec la signature
@@ -103,10 +102,8 @@ ALIAS_ESPECES = {"cervide": "cerf", "cervides": "cerf"}
 # secteurs dont toutes les lignes sont écartées
 SECTEURS_EXCLUS = {"06 gardille chassezac"}
 # secteurs dont on ne garde que certaines communes : {secteur: {codes INSEE}}
-COMMUNES_GARDEES_PAR_SECTEUR = {"07 sauveterre": {"48075"}}  # Ispagnac
-# communes (codes INSEE) dont toutes les lignes sont écartées, quel que soit le
-# secteur : Massegros Causses Gorges, Gorges du Tarn Causses
-COMMUNES_EXCLUES = {"48094", "48146"}
+# Ispagnac, Massegros Causses Gorges, Gorges du Tarn Causses
+COMMUNES_GARDEES_PAR_SECTEUR = {"07 sauveterre": {"48075", "48094", "48146"}}
 
 COLONNES_NUMERIQUES = (
     "surface_detruite",
@@ -277,9 +274,7 @@ def _parse_saison(valeur):
 
 def _ligne_exclue(secteur, insee):
     """Vrai si la ligne relève d'un cas particulier à ne pas importer
-    (`SECTEURS_EXCLUS`, `COMMUNES_GARDEES_PAR_SECTEUR`, `COMMUNES_EXCLUES`)."""
-    if insee in COMMUNES_EXCLUES:
-        return True
+    (`SECTEURS_EXCLUS`, `COMMUNES_GARDEES_PAR_SECTEUR`)."""
     cle = _normalize_entete(secteur)
     if cle in SECTEURS_EXCLUS:
         return True
@@ -457,7 +452,7 @@ def traitement_import_degats_agricoles(
             # nom_ug_agricole à résoudre
             saisons_fichier = {}  # {nom_saison: (date_debut, date_fin)}
             erreurs = []
-            # {secteur ou commune: nb de lignes écartées (cas particuliers)}
+            # {secteur: nb de lignes écartées (cas particuliers)}
             exclus = {}
             dossiers_exclus = set()
             for i, row in df.iterrows():
@@ -485,10 +480,7 @@ def traitement_import_degats_agricoles(
                     else ""
                 )
                 if _ligne_exclue(secteur, insee):
-                    motif = (
-                        f"commune {insee}" if insee in COMMUNES_EXCLUES else secteur
-                    )
-                    exclus[motif] = exclus.get(motif, 0) + 1
+                    exclus[secteur] = exclus.get(secteur, 0) + 1
                     if numero_dossier:
                         dossiers_exclus.add((insee[:2], numero_dossier))
                     continue

@@ -26,6 +26,10 @@ ZONE = "OEASC"
 # contours de communes envoyés à la carte
 TOLERANCE_SIMPLIFICATION = 50
 
+# part minimale de la surface d'une commune dans le périmètre OEASC pour qu'elle
+# figure sur la carte (écarte les communes qui ne font que toucher la limite)
+PART_MIN_DANS_OEASC = 0.05
+
 
 def _surface_ha(colonne):
     """Somme d'une surface limitée aux lignes exprimées en hectares.
@@ -243,6 +247,10 @@ def get_bilan_communes_geojson(id_saison=None, types_culture=None, especes=None)
     Sans `id_saison`, les indicateurs sont cumulés sur toutes les saisons.
     Les communes sans déclaration sont présentes avec des valeurs à 0.
 
+    `communes_aoa` déborde du périmètre OEASC : les communes hors périmètre ne
+    sont pas renvoyées. Faute de données, elles apparaîtraient à tort comme sans
+    dégât.
+
     Les géométries de `communes_aoa` sont en Lambert-93 (EPSG:2154) : elles sont
     simplifiées puis transformées en WGS84 pour Leaflet.
     """
@@ -294,6 +302,15 @@ def get_bilan_communes_geojson(id_saison=None, types_culture=None, especes=None)
                   )
                 GROUP BY id_commune
             ) b ON b.id_commune = c.id
+            WHERE EXISTS (
+                SELECT 1
+                FROM ref_geo.l_areas p
+                JOIN ref_geo.bib_areas_types t ON t.id_type = p.id_type
+                WHERE t.type_code = 'OEASC_PERIMETRE'
+                  AND p.enable
+                  AND ST_Area(ST_Intersection(c.geom, p.geom))
+                      > :part_min * ST_Area(c.geom)
+              )
             ORDER BY c.nom
             """),
         {
@@ -301,6 +318,7 @@ def get_bilan_communes_geojson(id_saison=None, types_culture=None, especes=None)
             "types_culture": types_culture,
             "especes": especes,
             "tolerance": TOLERANCE_SIMPLIFICATION,
+            "part_min": PART_MIN_DANS_OEASC,
         },
     ).all()
     return {

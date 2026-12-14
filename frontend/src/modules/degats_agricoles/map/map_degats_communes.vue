@@ -227,8 +227,8 @@ export default {
         },
       }).addTo(this.map);
 
-      // cadrage sur les communes au premier affichage seulement : changer de
-      // saison ne doit pas déplacer la carte
+      // cadrage de repli sur les communes, tant que le périmètre OEASC n'est pas
+      // chargé ; changer de saison ne doit pas déplacer la carte
       if (!this.cadre) {
         this.map.fitBounds(this.layer.getBounds());
         this.cadre = true;
@@ -308,11 +308,22 @@ export default {
       if (this.afficherContourOeasc) {
         this.layerPerimetre.addTo(this.map);
       }
+      // cadrage par défaut : le périmètre OEASC en entier
+      this.map.fitBounds(this.layerPerimetre.getBounds(), { padding: [10, 10] });
+      this.cadre = true;
     },
   },
   mounted() {
     // la carte et sa couche ne sont volontairement pas réactives (objets Leaflet)
-    this.map = markRaw(L.map(this.$refs.map).setView([44.3, 3.7], 9));
+    // zoom par quarts de niveau : « + / - » et la molette sont plus progressifs,
+    // et le cadrage sur le périmètre est plus ajusté
+    this.map = markRaw(
+      L.map(this.$refs.map, {
+        zoomSnap: 0.25,
+        zoomDelta: 0.25,
+        wheelPxPerZoomLevel: 150,
+      }).setView([44.3, 3.7], 9)
+    );
     L.tileLayer(TILE_URL, { maxZoom: 18, opacity: 0.7, attribution: TILE_ATTRIBUTION }).addTo(
       this.map
     );

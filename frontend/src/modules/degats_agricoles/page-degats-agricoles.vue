@@ -271,7 +271,11 @@ const familleCouleur = (nomType) => {
 };
 
 // communes proposées dans les filtres mais décochées à l'ouverture de la page
-const COMMUNES_DECOCHEES = ['Ispagnac'];
+const COMMUNES_DECOCHEES = [
+  'Ispagnac',
+  'Gorges du Tarn Causses',
+  'Massegros Causses Gorges',
+];
 
 const arrondi = (valeur, decimales) => Number(valeur.toFixed(decimales));
 
