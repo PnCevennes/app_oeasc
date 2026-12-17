@@ -178,7 +178,8 @@ export default {
               config.value.tableData.value[index] = {
                 ...config.value.tableData.value[index],
                 b_valid: data.b_valid,
-                // change le statut de la déclaration en "En cours" si elle est validée, ou "Brouillon" si elle est invalidée
+                // statut recalculé par le backend (statut_selon_validation)
+                ...(data.statut !== undefined && { statut: data.statut }),
               };
             }
           },

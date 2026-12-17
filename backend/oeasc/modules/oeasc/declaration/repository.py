@@ -61,18 +61,61 @@ def get_label_statut_declaration(code_statut):
     #     "Relance": 100
     # },
 
-    label = None
+    if code_statut is None:
+        return None
 
-    if code_statut >= declaration_variables["STATUT_DECLARATION"]["Relance"]:
-        label = "Relance numéro " + str(
-            code_statut - declaration_variables["STATUT_DECLARATION"]["Relance"] + 1
-        )
-        return label
-    for label_statut, code in declaration_variables["STATUT_DECLARATION"].items():
-        if code == code_statut:
-            label = label_statut
-            break
-    return label
+    statuts = declaration_variables["STATUT_DECLARATION"]
+
+    # Correspondance exacte d'abord : un code fixe (ex. 999 "Erreur Refgeo")
+    # ne doit pas être interprété comme une relance.
+    for label_statut, code in statuts.items():
+        if code == code_statut and label_statut != "Relance":
+            return label_statut
+
+    if est_statut_relance(code_statut, statuts):
+        return "Relance numéro " + str(code_statut - statuts["Relance"] + 1)
+
+    return None
+
+
+def est_statut_relance(code_statut, statuts=None):
+    """Vrai si le code est une relance : de "Relance" (100, 101, ...) jusqu'au
+    prochain code fixe supérieur exclu (ex. 999 "Erreur Refgeo")."""
+    if code_statut is None:
+        return False
+    if statuts is None:
+        statuts = get_variables_declaration()["STATUT_DECLARATION"]
+    code_relance = statuts["Relance"]
+    codes_fixes_superieurs = [c for c in statuts.values() if c > code_relance]
+    borne_sup = min(codes_fixes_superieurs) if codes_fixes_superieurs else None
+    return code_statut >= code_relance and (
+        borne_sup is None or code_statut < borne_sup
+    )
+
+
+def statut_selon_validation(statut_actuel, b_valid):
+    """
+    Statut d'une déclaration après un choix de validation (b_valid), seule règle
+    de cohérence entre statut et b_valid :
+    - pas encore de statut (création) : Active si validée, sinon Non validée ;
+    - validation : seule une déclaration Non validée devient Active ;
+    - dévalidation : seule une déclaration Active ou en relance redevient Non validée ;
+    - les autres statuts (archivées, Erreur Refgeo) sont conservés ;
+    - b_valid None (non renseigné) : statut inchangé.
+    """
+    statuts = get_variables_declaration()["STATUT_DECLARATION"]
+    if statut_actuel is None:
+        return statuts["Active"] if b_valid else statuts["Non validée"]
+    if b_valid is None:
+        return statut_actuel
+    if b_valid and statut_actuel == statuts["Non validée"]:
+        return statuts["Active"]
+    if not b_valid and (
+        statut_actuel == statuts["Active"]
+        or est_statut_relance(statut_actuel, statuts)
+    ):
+        return statuts["Non validée"]
+    return statut_actuel
 
 
 def get_fiche_declaration(id_declaration, type_export=None, session=None):
@@ -444,6 +487,11 @@ def create_or_update_declaration(post_data):
             )
             return arranged_post_data, response
 
+        # Le statut d'une déclaration existante n'est jamais fixé par le client :
+        # il découle du choix de validation (statut_selon_validation), après chargement.
+        statut_avant = declaration_bdd.statut
+        arranged_post_data.pop("statut", None)
+
         try:
             declaration = declarationSchema.load(
                 arranged_post_data,
@@ -459,6 +507,7 @@ def create_or_update_declaration(post_data):
                 status_code=200,
             )
             return arranged_post_data, response
+        declaration.statut = statut_selon_validation(statut_avant, declaration.b_valid)
         # declaration.degats = arranged_post_data.get("degats", [])
     else:
         # Création d'une nouvelle déclaration
@@ -475,11 +524,12 @@ def create_or_update_declaration(post_data):
                     datetime.now() + timedelta(days=nb_jours_validite)
                 ).isoformat(sep=" ", timespec="seconds")
 
-        # Statut par défaut d'une nouvelle déclaration : "Non validée" (en attente de validation)
+        # Statut d'une nouvelle déclaration : "Non validée", ou "Active" si un admin
+        # la valide dès la création (le renouvellement fournit déjà son statut).
         if arranged_post_data.get("statut") is None:
-            arranged_post_data["statut"] = get_variables_declaration()[
-                "STATUT_DECLARATION"
-            ]["Non validée"]
+            arranged_post_data["statut"] = statut_selon_validation(
+                None, arranged_post_data.get("b_valid")
+            )
 
         try:
             declaration = declarationSchema.load(

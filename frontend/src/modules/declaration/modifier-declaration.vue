@@ -797,11 +797,10 @@ export default {
             return;
           }
           // Lors d'une modification, la déclaration doit être à nouveau validée par un admin :
-          // seuls les admins (droit >= 5) peuvent choisir de la valider directement via le formulaire
+          // seuls les admins (droit >= 5) peuvent choisir de la valider directement via le formulaire.
+          // Le statut est recalculé par le backend à partir de b_valid (statut_selon_validation).
           if (this.$store.getters.droitMax < this.$droits.ANIMATEUR) {
             this.declaration_data.b_valid = false;
-          } else if (this.declaration_data.b_valid) {
-            this.declaration_data.statut = 1; // même statut que la route validate_declaration
           }
 
           const options = { postData: { ...this.declaration_data } };

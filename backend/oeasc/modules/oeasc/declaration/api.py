@@ -38,6 +38,7 @@ from .repository import (
     check_token_renouvellement_declaration,
     get_variables_declaration,
     get_label_statut_declaration,
+    statut_selon_validation,
 )
 from ..user.utils import check_auth_redirect_login
 from oeasc.modules.oeasc.user.droits import ADMIN, ANIMATEUR, CONNECTE
@@ -817,29 +818,24 @@ def validate_declaration():
 
     id_declaration = data.get("id_declaration")
     b_valid = data.get("b_valid")
-    dict_update = {"id_declaration": id_declaration, "b_valid": b_valid}
+    if not id_declaration:
+        return {"error": "ID de déclaration manquant"}, 400
 
-    stmt = (
-        TDeclaration.__table__.update()
-        .where(TDeclaration.id_declaration == id_declaration)
-        .values(b_valid=b_valid, statut=1 if b_valid else 0)
-    )
-    DB.session.execute(stmt)
+    declaration = DB.session.get(TDeclaration, id_declaration)
+    if declaration is None:
+        return {"error": f"Déclaration {id_declaration} introuvable"}, 404
+
+    # Le statut suit la validation sans écraser un statut d'archivage, de relance ou d'erreur
+    declaration.statut = statut_selon_validation(declaration.statut, b_valid)
+    declaration.b_valid = b_valid
     DB.session.commit()
 
-    # if not id_declaration:
-    #     return {"error": "ID de déclaration manquant"}, 400
-
-    # # Récupère la déclaration à valider
-    # declaration = get_declaration(id_declaration)
-    # if not declaration:
-    #     return {"error": "Déclaration non trouvée"}, 404
-
-    # # Met à jour le statut de la déclaration
-    # declaration.b_valid = True
-    # DB.session.commit()
-
-    return dict_update
+    # statut renvoyé pour que le tableau des déclarations se mette à jour sans rechargement
+    return {
+        "id_declaration": id_declaration,
+        "b_valid": declaration.b_valid,
+        "statut": declaration.statut,
+    }
 
 
 @bp.route("send_mail_renouvellement", methods=["GET"])

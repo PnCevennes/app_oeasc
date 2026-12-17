@@ -243,18 +243,33 @@ const displayParcelles = function (parcelles) {
  * @param {*} statut
  * @returns
  */
+// Libellés courts pour l'affichage en tableau (sinon on garde le libellé de la config)
+const LIBELLES_COURTS_STATUT = {
+  'Archivée sans réponse': 'Archivée ss réponse',
+};
+
 const displayStatut = function (statut) {
-  if (statut == config_variables['STATUT_DECLARATION']['Active']) {
-    return 'Active';
-  } else if (statut == config_variables['STATUT_DECLARATION']['Archivée']) {
-    return 'Archivée';
-  } else if (statut == config_variables['STATUT_DECLARATION']['Archivée sans réponse']) {
-    return 'Archivée ss réponse';
-  } else if (statut >= config_variables['STATUT_DECLARATION']['Relance']) {
-    return 'Relance no ' + (statut - config_variables['STATUT_DECLARATION']['Relance'] + 1);
-  } else {
+  if (statut === null || statut === undefined || statut === '') {
     return 'Inconnu';
   }
+  const statuts = config_variables['STATUT_DECLARATION'];
+  const code = Number(statut);
+
+  // Correspondance exacte d'abord : un code fixe (ex. 999 "Erreur Refgeo") n'est pas une relance
+  const label = Object.keys(statuts).find((key) => statuts[key] === code);
+  if (label !== undefined && label !== 'Relance') {
+    return LIBELLES_COURTS_STATUT[label] || label;
+  }
+
+  // Relances : de "Relance" (100) jusqu'au prochain code fixe supérieur (ex. 999) exclu
+  const codeRelance = statuts['Relance'];
+  const codesSuperieurs = Object.values(statuts).filter((c) => c > codeRelance);
+  const borneSup = codesSuperieurs.length ? Math.min(...codesSuperieurs) : Infinity;
+  if (code >= codeRelance && code < borneSup) {
+    return 'Relance no ' + (code - codeRelance + 1);
+  }
+
+  return 'Inconnu';
 };
 
 export {
